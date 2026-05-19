@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Koh-Lanta Social Simulator</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="hero tv-frame">
+      <div>
+        <p class="eyebrow">Télé-réalité de survie procédurale</p>
+        <h1>Koh-Lanta / Survivor<br>Social Simulator</h1>
+        <p class="subtitle">Crée les aventuriers, lance la saison, puis observe les alliances, mensonges, épreuves, conseils et trahisons. Tout est automatique, sauvegardé localement et influencé par les statistiques sociales.</p>
+      </div>
+      <aside class="save-card">
+        <span id="saveState">Sauvegarde locale prête</span>
+        <button id="resumeBtn" type="button">Reprendre</button>
+        <button id="resetSaveBtn" class="ghost" type="button">Effacer sauvegarde</button>
+      </aside>
+    </header>
+
+    <section id="setupScreen" class="setup-screen">
+      <section class="panel season-builder">
+        <div class="section-title">
+          <div>
+            <p class="eyebrow">Avant le début</p>
+            <h2>Paramètres de la saison</h2>
+          </div>
+          <button id="randomRosterBtn" type="button">Générer casting</button>
+        </div>
+        <div class="settings-grid">
+          <label>Nombre cible
+            <input id="candidateCount" type="number" min="6" max="24" value="14">
+          </label>
+          <label>Équipe 1
+            <input id="teamOneName" type="text" value="Rouges">
+          </label>
+          <label>Couleur 1
+            <input id="teamOneColor" type="color" value="#ff4d5d">
+          </label>
+          <label>Équipe 2
+            <input id="teamTwoName" type="text" value="Jaunes">
+          </label>
+          <label>Couleur 2
+            <input id="teamTwoColor" type="color" value="#ffd166">
+          </label>
+          <label>Difficulté survie
+            <select id="survivalDifficulty">
+              <option value="0.85">Facile</option>
+              <option value="1" selected>Normale</option>
+              <option value="1.25">Dure</option>
+              <option value="1.55">Cauchemar TV</option>
+            </select>
+          </label>
+          <label>Fréquence événements
+            <select id="eventFrequency">
+              <option value="0.8">Calme</option>
+              <option value="1" selected>Normale</option>
+              <option value="1.3">Intense</option>
+            </select>
+          </label>
+          <label>Fréquence disputes
+            <select id="disputeFrequency">
+              <option value="0.7">Diplomate</option>
+              <option value="1" selected>Normale</option>
+              <option value="1.45">Explosive</option>
+            </select>
+          </label>
+          <label>Fréquence twists
+            <select id="twistFrequency">
+              <option value="0.55">Rare</option>
+              <option value="1" selected>TV classique</option>
+              <option value="1.65">Chaos</option>
+            </select>
+          </label>
+        </div>
+        <div class="setup-actions">
+          <button id="addCandidateBtn" type="button">+ Ajouter candidat</button>
+          <button id="balanceTeamsBtn" type="button" class="ghost">Répartir équipes</button>
+          <button id="startSeasonBtn" type="button" class="primary">Lancer la saison</button>
+        </div>
+      </section>
+
+      <section class="panel roster-panel">
+        <div class="section-title">
+          <div>
+            <p class="eyebrow">Casting personnalisable</p>
+            <h2>Aventuriers</h2>
+          </div>
+          <span id="rosterCount" class="pill">0 candidat</span>
+        </div>
+        <div id="rosterEditor" class="roster-editor"></div>
+      </section>
+    </section>
+
+    <section id="gameScreen" class="game-screen hidden">
+      <section class="scoreboard" aria-label="Résumé de la saison">
+        <article><span>Jour</span><strong id="dayCount">1</strong></article>
+        <article><span>Phase</span><strong id="phaseName">Camp</strong></article>
+        <article><span>En jeu</span><strong id="aliveCount">0</strong></article>
+        <article><span>Jury</span><strong id="juryCount">0</strong></article>
+        <article><span>Dernier sorti</span><strong id="lastOut">—</strong></article>
+      </section>
+
+      <section class="game-grid">
+        <aside class="tribe-panel" id="teamOnePanel" aria-label="Équipe 1">
+          <div class="tribe-header">
+            <h2 id="teamOneTitle">Équipe 1</h2>
+            <span id="teamOnePower">0 pts</span>
+          </div>
+          <div id="teamOneList" class="candidate-list"></div>
+        </aside>
+
+        <section class="event-panel" aria-label="Événements de la saison">
+          <div class="event-header">
+            <div>
+              <p class="eyebrow">Journal de l'épisode</p>
+              <h2 id="eventTitle">La saison commence</h2>
+            </div>
+            <div class="event-actions">
+              <button id="nextBtn" type="button">Suivant ➜</button>
+              <button id="nextDayBtn" type="button" class="ghost">Jour suivant</button>
+              <button id="backSetupBtn" type="button" class="ghost">Modifier casting</button>
+            </div>
+          </div>
+          <div class="tabs">
+            <button class="tab active" data-tab="events" type="button">Événements</button>
+            <button class="tab" data-tab="alliances" type="button">Alliances</button>
+            <button class="tab" data-tab="relations" type="button">Relations</button>
+            <button class="tab" data-tab="stats" type="button">Stats saison</button>
+          </div>
+          <div id="eventsTab" class="tab-panel event-log" aria-live="polite"></div>
+          <div id="alliancesTab" class="tab-panel hidden"></div>
+          <div id="relationsTab" class="tab-panel hidden"></div>
+          <div id="statsTab" class="tab-panel hidden"></div>
+        </section>
+
+        <aside class="tribe-panel" id="teamTwoPanel" aria-label="Équipe 2">
+          <div class="tribe-header">
+            <h2 id="teamTwoTitle">Équipe 2</h2>
+            <span id="teamTwoPower">0 pts</span>
+          </div>
+          <div id="teamTwoList" class="candidate-list"></div>
+        </aside>
+      </section>
+    </section>
+  </main>
+
+  <template id="candidateCardTemplate">
+    <article class="candidate-card">
+      <div class="portrait"></div>
+      <div class="candidate-body">
+        <div class="candidate-topline">
+          <strong class="candidate-name"></strong>
+          <span class="candidate-age"></span>
+        </div>
+        <p class="candidate-profile"></p>
+        <p class="quote"></p>
+        <div class="mini-stats"></div>
+        <div class="trait-line"></div>
+      </div>
+    </article>
+  </template>
+
+  <script src="app.js"></script>
+</body>
+</html>
