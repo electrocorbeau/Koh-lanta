@@ -25,7 +25,7 @@ const quotes = ['Je suis venu pour gagner, pas pour bronzer.', 'La faim révèle
 const dom = {
   setupScreen: document.querySelector('#setupScreen'), gameScreen: document.querySelector('#gameScreen'), saveState: document.querySelector('#saveState'), resumeBtn: document.querySelector('#resumeBtn'), resetSaveBtn: document.querySelector('#resetSaveBtn'),
   candidateCount: document.querySelector('#candidateCount'), teamOneName: document.querySelector('#teamOneName'), teamOneColor: document.querySelector('#teamOneColor'), teamTwoName: document.querySelector('#teamTwoName'), teamTwoColor: document.querySelector('#teamTwoColor'), survivalDifficulty: document.querySelector('#survivalDifficulty'), eventFrequency: document.querySelector('#eventFrequency'), disputeFrequency: document.querySelector('#disputeFrequency'), twistFrequency: document.querySelector('#twistFrequency'),
-  randomRosterBtn: document.querySelector('#randomRosterBtn'), addCandidateBtn: document.querySelector('#addCandidateBtn'), balanceTeamsBtn: document.querySelector('#balanceTeamsBtn'), startSeasonBtn: document.querySelector('#startSeasonBtn'), rosterEditor: document.querySelector('#rosterEditor'), rosterCount: document.querySelector('#rosterCount'),
+  randomRosterBtn: document.querySelector('#randomRosterBtn'), addCandidateBtn: document.querySelector('#addCandidateBtn'), balanceTeamsBtn: document.querySelector('#balanceTeamsBtn'), startSeasonBtn: document.querySelector('#startSeasonBtn'), saveCastingBtn: document.querySelector('#saveCastingBtn'), restartSeasonBtn: document.querySelector('#restartSeasonBtn'), rosterEditor: document.querySelector('#rosterEditor'), rosterCount: document.querySelector('#rosterCount'),
   dayCount: document.querySelector('#dayCount'), phaseName: document.querySelector('#phaseName'), aliveCount: document.querySelector('#aliveCount'), juryCount: document.querySelector('#juryCount'), lastOut: document.querySelector('#lastOut'),
   teamOnePanel: document.querySelector('#teamOnePanel'), teamTwoPanel: document.querySelector('#teamTwoPanel'), teamOneTitle: document.querySelector('#teamOneTitle'), teamTwoTitle: document.querySelector('#teamTwoTitle'), teamOnePower: document.querySelector('#teamOnePower'), teamTwoPower: document.querySelector('#teamTwoPower'), teamOneList: document.querySelector('#teamOneList'), teamTwoList: document.querySelector('#teamTwoList'),
   eventTitle: document.querySelector('#eventTitle'), nextBtn: document.querySelector('#nextBtn'), nextDayBtn: document.querySelector('#nextDayBtn'), backSetupBtn: document.querySelector('#backSetupBtn'), eventsTab: document.querySelector('#eventsTab'), alliancesTab: document.querySelector('#alliancesTab'), relationsTab: document.querySelector('#relationsTab'), statsTab: document.querySelector('#statsTab'), cardTemplate: document.querySelector('#candidateCardTemplate')
@@ -37,6 +37,7 @@ function defaultState() {
   return {
     screen: 'setup', day: 1, step: 0, phase: 'setup', merged: false, pendingCouncilTeam: null, immuneId: null, hiddenIdolId: null, lastOut: '—', recentTypes: [],
     daily: { injuries: 0 },
+    dayPlan: [],
     config: { teamOneName: 'Rouges', teamTwoName: 'Jaunes', teamOneColor: '#ff4d5d', teamTwoColor: '#ffd166', survivalDifficulty: 1, eventFrequency: 1, disputeFrequency: 1, twistFrequency: 1 },
     roster: [], candidates: [], alliances: [], eliminated: [], jury: [], eventLog: [], voteHistory: [], allianceHistory: [], episodes: [], moments: [], stats: { blindsides: 0, betrayals: 0, challenges: 0, twists: 0 }
   };
@@ -92,6 +93,7 @@ function load() {
     if (!raw) return false;
     state = { ...defaultState(), ...JSON.parse(raw) };
     state.daily ||= { injuries: 0 };
+    state.dayPlan ||= [];
     dom.saveState.textContent = 'Sauvegarde chargée';
     return true;
   } catch { return false; }
@@ -153,6 +155,7 @@ function startSeason() {
   if (state.roster.length < 6) ensureRosterSize(6);
   state.screen = 'game'; state.day = 1; state.step = 0; state.phase = 'camp'; state.merged = false; state.pendingCouncilTeam = null; state.immuneId = null; state.hiddenIdolId = null; state.lastOut = '—'; state.recentTypes = [];
   state.daily = { injuries: 0 };
+  state.dayPlan = [];
   state.alliances = []; state.eliminated = []; state.jury = []; state.eventLog = []; state.voteHistory = []; state.allianceHistory = []; state.episodes = []; state.moments = []; state.stats = { blindsides: 0, betrayals: 0, challenges: 0, twists: 0 };
   state.candidates = state.roster.map(r => ({ ...structuredClone(r), status: 'active', placement: null, mood: rand(5, 8), fatigue: rand(1, 3), hunger: rand(1, 3), injured: 0, threat: 5, popularity: 5, idols: 0, votesAgainst: 0, votesCast: 0, relations: {}, confessionals: [] }));
   state.candidates.forEach(a => state.candidates.forEach(b => { if (a.id !== b.id) a.relations[b.id] = initialRelation(a, b); }));
@@ -248,7 +251,8 @@ function runTemplate(template, type, pool = null) {
   template.effect(...participants);
   normalizeAll();
   const detail = participants.map(p => `${candidateName(p)} : humeur ${p.mood}/10, fatigue ${p.fatigue}/10, faim ${p.hunger}/10, menace ${p.threat}/10.`);
-  logEvent(template.title, type, template.text(...participants), detail, ['énorme dispute','trahison','blessure grave','abandon possible','menace détectée'].includes(template.key));
+  const flavor = sample(['Les regards changent immédiatement.', 'Le camp réagit en silence.', 'La tension monte d\'un cran.', 'Tout le monde fait semblant que tout va bien.']);
+  logEvent(template.title, type, `${template.text(...participants)} ${flavor}`, detail, ['énorme dispute','trahison','blessure grave','abandon possible','menace détectée'].includes(template.key));
 }
 function createAlliance(members = pickParticipants(rand(2, 4), alive(state.merged ? null : sample([TEAM_ONE, TEAM_TWO]))), secret = false) {
   members = members.filter(Boolean);
@@ -295,7 +299,7 @@ function voteScore(voter, target) {
   const rel = relation(voter, target), ownAlliance = allianceOf(voter), sameAlliance = ownAlliance?.members.includes(target.id);
   let score = target.threat * 1.8 + rel.hate * 2 + rel.suspicion * 1.6 + rel.jealousy - rel.trust * 1.4 - rel.admiration * .7;
   score += (10 - target.mood) * .3 + target.hunger * .2 + (target.injured ? 1.1 : 0);
-  score += sameAlliance ? -(stat(voter,'loyalty') * .9) + stat(voter,'hypocrisy') * .55 : 0;
+  score += sameAlliance ? -20 + (stat(voter,'hypocrisy') * .6) + (relation(voter,target).hate > 6 ? 6 : 0) : 0;
   score += stat(voter,'strategy') > 7 ? target.threat : 0;
   score += rand(-3, 3);
   return score;
@@ -441,11 +445,63 @@ function runFullDay() {
   renderAll();
   save();
 }
+function buildDayPlan() {
+  const today = dayType(state.day);
+  return [
+    { kind: 'log', title: `Jour ${state.day} : vie de camp`, type: 'survival', body: `Début de journée. ${teamName(TEAM_ONE)} puis ${teamName(TEAM_TWO)} passent en focus.` },
+    { kind: 'tribe', team: TEAM_ONE, count: 2 },
+    { kind: 'tribe', team: TEAM_TWO, count: 2 },
+    { kind: 'challenge', challenge: today },
+    { kind: 'tribe', team: TEAM_ONE, count: 2 },
+    { kind: 'tribe', team: TEAM_TWO, count: 2 },
+    { kind: 'council', council: today === 'council' }
+  ];
+}
+
+function runNextDayStep() {
+  if (state.phase === 'finished') return;
+  if (!state.dayPlan.length) {
+    state.daily = { injuries: 0 };
+    state.dayPlan = buildDayPlan();
+  }
+  const step = state.dayPlan.shift();
+  if (!step) return;
+  if (step.kind === 'log') logEvent(step.title, step.type, step.body, ['Cycle: J1 confort, J2 immunité, J3 conseil.']);
+  if (step.kind === 'tribe') runTribeBlock(step.team, step.count);
+  if (step.kind === 'challenge') {
+    if (alive().length === 4) {
+      individualChallenge('immunity', ['orientation', ['endurance','mental','strategy']]);
+    } else if (alive().length === 3 && state.phase !== 'poteaux_done') {
+      const ranked = alive().map(c => ({ c, score: stat(c,'endurance') + stat(c,'mental') + stat(c,'courage') + rand(-3,3)})).sort((a,b)=>b.score-a.score);
+      const winner = ranked[0].c;
+      const pick = ranked.slice(1).sort((a,b)=>relation(winner,b.c).trust - relation(winner,a.c).trust)[0].c;
+      const out = ranked.find(r=>r.c.id!==winner.id && r.c.id!==pick.id).c;
+      logEvent('Les poteaux', 'challenge', `${candidateName(winner)} gagne les poteaux et choisit ${candidateName(pick)} pour la finale. ${candidateName(out)} est éliminé avant le vote final.`, [], true);
+      eliminate(out, 'jury');
+      state.phase = 'poteaux_done';
+    } else if (step.challenge === 'comfort') challengeEvent('comfort');
+    else if (step.challenge === 'immunity') challengeEvent('immunity');
+  }
+  if (step.kind === 'council' && step.council) {
+    if (!state.pendingCouncilTeam) state.pendingCouncilTeam = state.merged ? 'merged' : (teamPower(TEAM_ONE) <= teamPower(TEAM_TWO) ? TEAM_ONE : TEAM_TWO);
+    councilEvent(Math.random() < .05 * state.config.twistFrequency);
+  }
+  maybeMerge(); normalizeAll();
+  if (!state.dayPlan.length) {
+    state.episodes.unshift({ day: state.day, title: `Épisode ${state.day}`, summary: state.eventLog.slice(0,6).map(e=>e.title).join(' · ') });
+    state.day++;
+    alive().forEach(c => { c.hunger += state.config.survivalDifficulty; c.fatigue += .7 * state.config.survivalDifficulty; c.mood += stat(c,'mental') > 7 ? 0 : -1; });
+  }
+  if (alive().length <= 2) finalCouncil();
+  renderAll(); save();
+}
+
 function dayEvent() {
-  runFullDay();
+  const start = state.day;
+  while (state.day === start && state.phase !== 'finished') runNextDayStep();
 }
 function nextTurn() {
-  runFullDay();
+  runNextDayStep();
 }
 function finalCouncil() {
   const finalists = alive();
@@ -460,7 +516,7 @@ function finalCouncil() {
   const winnerId = Object.entries(tally).sort((a,b)=>b[1]-a[1])[0]?.[0] || finalists[0].id;
   const winner = getCandidate(winnerId);
   finalists.forEach(f=>{ if(f.id!==winnerId) f.status='finaliste'; }); winner.status='winner';
-  logEvent(`Finale : ${candidateName(winner)} gagne la saison`, 'final', `${candidateName(winner)} convainc le jury grâce à un mélange de stratégie, relations et survie. La victoire semble crédible parce qu’elle vient de toute la saison, pas d’un simple hasard.`, juryVotes.map(v=>`${candidateName(getCandidate(v.jurorId))} vote ${candidateName(getCandidate(v.finalistId))} : ${v.reason}.`), true);
+  logEvent(`Finale : ${candidateName(winner)} gagne la saison`, 'final', `${candidateName(winner)} convainc le jury grâce à un mélange de stratégie, relations et survie.`, juryVotes.map((v,i)=>`Vote ${i+1} : ${candidateName(getCandidate(v.jurorId))} -> ${candidateName(getCandidate(v.finalistId))} (${v.reason}).`), true);
   renderAll(); save();
 }
 function finalReason(juror, finalist) {
@@ -526,6 +582,8 @@ function wireEvents() {
   dom.addCandidateBtn.addEventListener('click', () => { state.roster.push(makeRosterCandidate()); renderRoster(); save(); });
   dom.balanceTeamsBtn.addEventListener('click', balanceTeams);
   dom.startSeasonBtn.addEventListener('click', startSeason);
+  dom.saveCastingBtn.addEventListener('click', () => { localStorage.setItem('koh-lanta-casting-v1', JSON.stringify({ roster: state.roster, config: state.config })); dom.saveState.textContent = 'Casting sauvegardé'; });
+  dom.restartSeasonBtn.addEventListener('click', () => { if (state.roster.length) startSeason(); });
   dom.rosterEditor.addEventListener('input', updateRosterFromEditor);
   dom.rosterEditor.addEventListener('change', updateRosterFromEditor);
   dom.rosterEditor.addEventListener('click', event => { if (event.target.classList.contains('remove-candidate')) { state.roster = state.roster.filter(c => c.id !== event.target.closest('.editor-card').dataset.id); renderRoster(); save(); } });
